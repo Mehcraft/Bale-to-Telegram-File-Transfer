@@ -22,91 +22,60 @@ This is a Cloudflare Worker script that acts as a bridge to forward files from a
 
 ## Configuration
 
-Before deploying, you must configure your bot credentials and authorized users in `worker.js`.
+**Never put tokens in `worker.js`.** All credentials are Worker secrets:
 
-Open `worker.js` and edit the following variables at the top of the file:
+| Name | Value |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Telegram bot token from @BotFather |
+| `BALE_BOT_TOKEN` | Bale bot token from @BotFather |
+| `WEBHOOK_SECRET` | Random string, e.g. `openssl rand -hex 32`. Bale's Bot API has no `secret_token` header, so the webhook lives on the secret path `/endpoint/<WEBHOOK_SECRET>`; treat the full webhook URL as a password and rotate this secret if it leaks. |
+| `ADMIN_SECRET` | Another random string; required in the `x-admin-secret` header to call `/rw`. |
+| `USER_MAPPING` | JSON object mapping Bale user IDs to Telegram user IDs, e.g. `{"123456789":"987654321"}` |
 
-```javascript
-const BOT_TOKEN = "YOUR_TELEGRAM_BOT_TOKEN"; // Replace with your Telegram bot token
-const BALE_BOT_TOKEN = "YOUR_BALE_BOT_TOKEN"; // Replace with your Bale bot token
-const BOT_WEBHOOK = "/endpoint"; // You can change this or leave it as is
+Set them with Wrangler:
 
-// User Mapping: Bale Sender → Telegram Recipient
-const USER_MAPPING = {
-  "bale_user_id": "Telegram_user_id", // e.g., "123456789": "987654321"
-};
+```bash
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put BALE_BOT_TOKEN
+npx wrangler secret put WEBHOOK_SECRET
+npx wrangler secret put ADMIN_SECRET
+npx wrangler secret put USER_MAPPING
 ```
+
+Or in the Cloudflare Dashboard: your Worker → **Settings → Variables and Secrets → Add** (choose type **Secret**).
+
+For local development, copy the same names into a `.dev.vars` file. It is git-ignored; never commit it.
 
 ---
 
 ## Deployment
 
-You can deploy this worker using two methods: utilizing `npm` (Wrangler CLI) or manually via the Cloudflare Dashboard.
+### Method 1: Using npm (Wrangler) - Recommended
 
+1. Install dependencies: `npm install`
+2. Log in: `npx wrangler login`
+3. Set the secrets above.
+4. Deploy: `npm run deploy`
 
+### Method 2: Manual Deployment via Cloudflare Dashboard
 
-### Method 1: Manual Deployment via Cloudflare Dashboard - Recommended
-
-If you prefer not to use `.npm`, you can copy and paste the code directly in the browser:
-
-1. Log in to your [Cloudflare Dashboard](https://dash.cloudflare.com/).
-2. On the left sidebar, navigate to **Workers & Pages**.
-3. Click the **Create Worker** button.
-4. Name your worker (e.g., `bal-to-tel`) and click **Deploy**.
-5. Once created, click on **Edit Code** in the upper right corner.
-6. Delete the default generated code.
-7. Open `worker.js` on your computer, copy all the contents, and paste them into the Cloudflare editor.
-8. Make sure you have updated the configuration (`BOT_TOKEN`, `BALE_BOT_TOKEN`, `USER_MAPPING`) directly in the editor.
-9. Click **Save and Deploy**.
-10. Note your worker's final URL (e.g., `https://bal-to-tel.<your-subdomain>.workers.dev`).
-
-### Method 2: Using npm (Wrangler)
-
-This method requires [Node.js](https://nodejs.org/) installed on your machine.
-
-1. **Install dependencies:**
-   Open your terminal in the project directory and run:
-   ```bash
-   npm install
-   ```
-
-2. **Login to Cloudflare:**
-   Authenticate Wrangler with your Cloudflare account:
-   ```bash
-   npx wrangler login
-   ```
-
-3. **Deploy the Worker:**
-   Upload the code to Cloudflare Workers:
-   ```bash
-   npm run deploy
-   ```
-   *(This runs `wrangler deploy` as defined in `package.json`)*.
-
-4. Once the deployment is complete, Wrangler will output your worker's live URL (e.g., `https://bal-to-tel.<your-subdomain>.workers.dev`).
+1. Log in to the [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → **Create Worker** → **Deploy**.
+2. Click **Edit Code**, replace the default code with `worker.js`, and **Save and Deploy**.
+3. Add the five secrets under **Settings → Variables and Secrets** (do not paste tokens into the code).
 
 ---
 
 ## Setting Up the Webhook
 
-After deploying the worker via either method, Bale does not yet know to send messages to your Cloudflare Worker. You must register the webhook.
+After deploying and setting secrets, register the webhook by calling `/rw` **with your admin secret header**:
 
-1. Open a web browser.
-2. Go to the following URL format based on your worker's domain:
-   ```
-   https://YOUR_WORKER_DOMAIN.workers.dev/rw
-   ```
-   *(Example: `https://bal-to-tel.myusername.workers.dev/rw`)*
+```bash
+curl -H "x-admin-secret: YOUR_ADMIN_SECRET" https://YOUR_WORKER_DOMAIN.workers.dev/rw
+```
 
-   or
-   
-   ```
-   https://YOUR_WORKER_DOMAIN.workers.dev/registerWebhook
-   ```
-   *(Example: `https://bal-to-tel.myusername.workers.dev/registerWebhook`)*
+Expected response: `{"ok":true}`. Without the header the endpoint returns 404 on purpose.
 
-
-4. The page should return a JSON response similar to `{"ok":true,"result":true}`.
+---
 
 ## Usage
 1. Open your Bale bot.
